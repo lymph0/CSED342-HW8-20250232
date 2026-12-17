@@ -1,0 +1,101 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{kotex}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[margin=1in]{geometry}
+
+\newcommand{\tok}[1]{\texttt{#1}}
+
+\title{Assignment 8}
+\author{20250232}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Problem 1}
+
+\subsection*{1a}
+
+(i) 입력 토큰 임베딩 $x_i$는 학습되는 선형층 세 개를 거쳐 세 벡터가 된다.
+Query $q_i = W_Q x_i$는 토큰 $i$가 무엇을 찾는지, Key $k_j = W_K x_j$는 토큰 $j$가 어떤 정보를 갖고 있는지를 나타내며 Query와 비교되는 표식이다.
+Value $v_j = W_V x_j$는 토큰 $j$가 주목을 받았을 때 실제로 전달하는 내용이다.
+즉 Query와 Key는 어디를 볼지 정하고, Value는 그곳에서 가져올 정보를 정한다.
+
+(ii) 이 벡터들을 행으로 쌓은 행렬을 $Q$, $K$, $V$라 하면
+\[
+\mathrm{Attention}(Q,K,V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\]
+는 다음 순서로 계산된다.
+\begin{enumerate}
+  \item $QK^\top$의 각 원소 $s_{ij} = q_i \cdot k_j$는 토큰 $i$가 찾는 것과 토큰 $j$가 가진 것이 얼마나 잘 맞는지를 나타내는 점수이다.
+  \item 점수를 $\sqrt{d_k}$로 나눈다. 내적은 $d_k$개 항의 합이라 차원이 클수록 값이 커지고, 그러면 softmax가 한 토큰에 몰려 기울기가 매우 작아진다. $\sqrt{d_k}$로 나누어 점수를 안정적인 범위로 유지한다.
+  \item 각 행에 softmax를 적용해 가중치를 얻는다.
+  \[
+  \alpha_{ij} = \frac{\exp(s_{ij}/\sqrt{d_k})}{\sum_{j'} \exp(s_{ij'}/\sqrt{d_k})}.
+  \]
+  $\alpha_{ij}$는 0 이상이고 행마다 합이 1이므로, 토큰 $i$가 토큰 $j$에 주목하는 비율이 된다.
+  \item 이 가중치로 Value를 가중 평균한다.
+  \[
+  z_i = \sum_j \alpha_{ij} v_j.
+  \]
+  가중치가 큰 토큰의 내용이 많이 반영되고, 가중치가 0에 가까운 토큰은 사실상 무시된다. $z_i$는 문맥이 반영된 토큰 $i$의 새 표현이다.
+\end{enumerate}
+
+\subsection*{1b}
+
+(i) head 하나는 토큰마다 가중치 한 세트만 만들므로 토큰 사이의 관계를 한 가지 방식으로만 표현한다.
+여러 관계가 필요하면 하나의 평균으로 섞여 버린다.
+Multi-head attention은 head마다 별도의 투영 $W_Q^{(h)}, W_K^{(h)}, W_V^{(h)}$를 두고 낮은 차원에서 attention을 병렬로 계산하므로, head마다 바로 앞 토큰, 문장의 주어, 대명사가 가리키는 단어처럼 서로 다른 관계에 주목할 수 있다.
+각 head의 출력은 이어 붙인 뒤 선형층으로 섞는다.
+head마다 차원이 작으므로 전체 계산량은 큰 head 하나와 비슷하다(Problem 2 모델은 head 8개, head당 $256/8 = 32$차원).
+
+(ii) 디코더에서 각 토큰은 자기 자신과 앞선 토큰만 볼 수 있다.
+\[
+\tok{I}:\ \boxed{\{\tok{I}\}},\qquad
+\tok{like}:\ \boxed{\{\tok{I},\ \tok{like}\}},\qquad
+\tok{cats}:\ \boxed{\{\tok{I},\ \tok{like},\ \tok{cats}\}}.
+\]
+행을 query, 열을 key로 쓰면 허용되는 위치는 아래삼각 행렬이 된다.
+\[
+\begin{array}{c|ccc}
+ & \tok{I} & \tok{like} & \tok{cats} \\ \hline
+\tok{I} & \checkmark & \times & \times \\
+\tok{like} & \checkmark & \checkmark & \times \\
+\tok{cats} & \checkmark & \checkmark & \checkmark
+\end{array}
+\]
+가려지는 위치($\times$)의 점수는 softmax 전에 $-\infty$로 바꾸어 가중치가 정확히 0이 되게 한다.
+
+(iii) 학습할 때 모델은 모든 위치에서 다음 토큰을 동시에 예측한다. \tok{I}에서는 \tok{like}를, \tok{I like}에서는 \tok{cats}를 예측한다.
+\tok{I} 위치에서 \tok{like}를 볼 수 있다면 예측을 배우지 않고 정답을 그대로 베낄 수 있어 학습이 의미가 없어진다.
+또 실제로 생성할 때는 미래 토큰이 아직 없으므로, 마스크를 써야 학습과 생성의 조건이 같아진다.
+
+\subsection*{1c}
+
+(i) Self-attention은 토큰을 내용으로만 비교하므로 입력 순서를 바꾸면 출력도 순서만 바뀔 뿐 각 토큰의 결과는 같다.
+따라서 위치 정보가 없으면 ``the dog chased the cat''과 ``the cat chased the dog''를 구별하지 못한다.
+위치 인코딩은 위치마다 다른 벡터를 토큰 임베딩에 더해 순서를 알려 준다.
+\[
+h_i^{(0)} = \mathrm{TokenEmbedding}(t_i) + \mathrm{PositionEmbedding}(i).
+\]
+원래 Transformer는 고정된 sinusoidal 인코딩을 쓰고, Problem 2 모델은 128개 위치마다 학습되는 벡터(learned positional embedding)를 쓴다.
+
+(ii) 디코더 전용 모델은 프롬프트 $t_1, \dots, t_n$에서 시작해 한 번에 한 토큰씩 생성한다.
+\begin{enumerate}
+  \item 프롬프트 토큰을 임베딩으로 바꾸고 위치 임베딩을 더한다.
+  \item Transformer 블록(masked multi-head attention, feed-forward, 각각 뒤의 residual 연결과 layer normalization)을 차례로 통과시킨다. 위치 $i$의 출력은 토큰 $1,\dots,i$의 정보를 요약한다.
+  \item 다음 토큰 예측에는 마지막 위치의 출력 $h_n$을 쓴다.
+  \item 마지막 선형층(unembedding)이 $d$차원 벡터 $h_n$을 어휘의 모든 토큰에 대한 점수로 바꾼다.
+  \[
+  \ell = W_U h_n,\qquad W_U \in \mathbb{R}^{|V| \times d}.
+  \]
+  Problem 2 모델에서는 256차원을 512개 점수로 바꾸며, $W_U$는 토큰 임베딩 행렬과 공유한다. softmax를 적용하면 확률분포 $p(t_{n+1} \mid t_1, \dots, t_n)$가 된다.
+  \item 이 분포에서 확률이 가장 큰 토큰을 고르거나(greedy) 샘플링해 다음 토큰을 정한다.
+  \item 고른 토큰을 입력 뒤에 붙이고 1부터 반복한다. 길이가 최대 문맥 128을 넘으면 최근 128개 토큰만 입력으로 쓴다.
+\end{enumerate}
+즉 unembedding은 모델 내부의 벡터를 어휘 점수로 바꾸어, 각 토큰이 다음 토큰으로 얼마나 적절한지 매기는 역할을 한다.
+
+\end{document}

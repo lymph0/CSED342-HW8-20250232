@@ -133,8 +133,21 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+| Baseline (Problem 2): Post-LN, lr 3e-4 | 8.19 | 4,902,400 |
+| Post-LN, lr 1e-3 (training diverged) | 171.58 | 4,902,400 |
+| Post-LN, lr 2e-3 (training diverged) | 184.31 | 4,902,400 |
+| Pre-LN + final LayerNorm, lr 3e-4 | 6.88 | 4,902,912 |
+| Pre-LN + final LayerNorm, lr 1e-3 | 5.58 | 4,902,912 |
+| **Pre-LN + final LayerNorm, lr 2e-3 (best, test PPL 5.38)** | **5.43** | 4,902,912 |
+| Pre-LN + final LayerNorm, lr 3e-3 | 5.54 | 4,902,912 |
+
+Best refined model (`model_refined.py`, checkpoint `runs/p3_preln_lr2e-3/best.pt`):
+
+```bash
+python train.py --module model_refined --out runs/p3_preln_lr2e-3 --device auto --lr 2e-3
+python evaluate.py --module model_refined --checkpoint runs/p3_preln_lr2e-3/best.pt --split val
+python evaluate.py --module model_refined --checkpoint runs/p3_preln_lr2e-3/best.pt --split test
+```
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
